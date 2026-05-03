@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(\"C:/Users/sungod/AppData/Local/Programs/Python/Python311/python.exe\" tests/test_parser.py)",
+      "Bash(\"C:/Users/sungod/AppData/Local/Programs/Python/Python311/python.exe\" tests/test_pipeline.py)"
+    ]
+  }
+}

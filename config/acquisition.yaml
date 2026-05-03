@@ -1,0 +1,20 @@
+# Hardware and acquisition parameters for 8-channel sEMG armband
+
+serial:
+  default_baudrate: 115200
+  read_timeout: 0.1
+
+protocol:
+  emg_sample_rate: 500          # Hz (10 frames per packet × 50 packets/s)
+  imu_sample_rate: 50           # Hz (1 frame per packet × 50 packets/s)
+  packet_rate: 50               # packets per second
+  emg_channels: 8
+  imu_channels: 9               # Acc×3 + Gyro×3 + Angle×3
+  frames_per_packet: 10
+
+gui:
+  refresh_rate: 50              # Hz
+  emg_window_seconds: 2.0       # EMG rolling window
+  imu_window_seconds: 2.0       # IMU rolling window
+  default_y_range_emg: 256
+  default_y_range_imu: 256
