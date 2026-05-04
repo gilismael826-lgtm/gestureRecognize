@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Optional
 
 import numpy as np
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import (QMainWindow, QSplitter, QStatusBar,
                              QVBoxLayout, QWidget)
 
@@ -11,9 +12,15 @@ from visualization.control_panel import ControlPanel
 from visualization.data_monitor import DataMonitorPanel
 from visualization.emg_plot import EMGPlotWidget
 from visualization.imu_plot import IMUPlotWidget
+from visualization.gesture_dialog import GestureDialog
+from visualization.recording_panel import RecordingDialog
+from visualization.session_dialog import SessionDialog
 
 if TYPE_CHECKING:
     from app import EMGApplication
+    from recording.gesture_manager import GestureManager
+    from recording.session_controller import SessionController
+    from dataset.pipeline import DataPipeline
 
 
 class MainWindow(QMainWindow):
@@ -28,6 +35,9 @@ class MainWindow(QMainWindow):
         self.resize(1400, 900)
 
         self._app: Optional[EMGApplication] = None
+        self._gesture_mgr: Optional[GestureManager] = None
+        self._session_ctrl: Optional[SessionController] = None
+        self._pipeline: Optional[DataPipeline] = None
         self._emg_rate = 500
         self._imu_rate = 50
 
@@ -61,10 +71,12 @@ class MainWindow(QMainWindow):
 
         self._last_emg_y = 256
         self._last_imu_y = 256
-
         self._monitor: Optional[DataMonitorPanel] = None
 
-        # Wire control panel signals (Y-axis and buttons)
+        # Menu bar
+        self._build_menu()
+
+        # Wire control panel signals
         self.control_panel.pause_clicked.connect(self._on_pause)
         self.control_panel.auto_scale_toggled.connect(self._on_auto_scale_toggled)
         self.control_panel.emg_y_changed.connect(self._on_emg_y_changed)
@@ -73,19 +85,42 @@ class MainWindow(QMainWindow):
         self.control_panel.zscore_toggled.connect(self._on_zscore_toggled)
         self.control_panel.normalize_toggled.connect(self._on_normalize_toggled)
         self.control_panel.monitor_toggled.connect(self._on_monitor_toggled)
-        # X-axis wired in set_emg_app (needs app reference)
+        self.control_panel.record_clicked.connect(self._on_start_session)
+        self.control_panel.manage_gestures_clicked.connect(self._on_manage_gestures)
+
+    def _build_menu(self) -> None:
+        menu_bar = self.menuBar()
+        rec_menu = menu_bar.addMenu("&Recording")
+
+        start_action = QAction("Start Session...", self)
+        start_action.triggered.connect(self._on_start_session)
+        rec_menu.addAction(start_action)
+
+        manage_action = QAction("Manage Gestures...", self)
+        manage_action.triggered.connect(self._on_manage_gestures)
+        rec_menu.addAction(manage_action)
+
+        ds_menu = menu_bar.addMenu("&Dataset")
+        process_action = QAction("Process Data...", self)
+        process_action.triggered.connect(self._on_process_data)
+        ds_menu.addAction(process_action)
+
+    def set_recording(self, gesture_mgr: "GestureManager",
+                      session_ctrl: "SessionController") -> None:
+        self._gesture_mgr = gesture_mgr
+        self._session_ctrl = session_ctrl
+
+    def set_dataset(self, pipeline: "DataPipeline") -> None:
+        self._pipeline = pipeline
 
     def set_emg_app(self, app: "EMGApplication",
                     emg_rate: int = 500,
                     imu_rate: int = 50) -> None:
-        """Wire X-axis signals now that the app reference is available."""
         self._app = app
         self._emg_rate = emg_rate
         self._imu_rate = imu_rate
         self.control_panel.emg_x_changed.connect(self._on_emg_x_changed)
         self.control_panel.imu_x_changed.connect(self._on_imu_x_changed)
-
-        # Data monitor (hidden until user toggles)
         self._monitor = DataMonitorPanel()
         app.emg_updated.connect(self._monitor.update_data)
         app.imu_updated.connect(self._monitor.update_imu_data)
@@ -110,6 +145,48 @@ class MainWindow(QMainWindow):
 
     def set_ports(self, ports: list[str]) -> None:
         self.control_panel.set_ports(ports)
+
+    # ---- Recording menu actions ----
+
+    def _on_start_session(self) -> None:
+        if self._gesture_mgr is None or self._session_ctrl is None:
+            return
+        dlg = RecordingDialog(self._gesture_mgr, self)
+        dlg.session_started.connect(self._on_session_started)
+        dlg.exec()
+
+    def _on_session_started(self, protocol) -> None:
+        if self._session_ctrl is None:
+            return
+        self._session_ctrl.start(protocol)
+        dlg = SessionDialog(self._session_ctrl, self)
+        dlg.exec()
+
+    def _on_manage_gestures(self) -> None:
+        if self._gesture_mgr is None:
+            return
+        dlg = GestureDialog(self._gesture_mgr, self)
+        dlg.exec()
+
+    def _on_process_data(self) -> None:
+        if self._pipeline is None:
+            return
+        from dataset.gui import ProcessingDialog
+        dlg = ProcessingDialog(parent=self)
+        dlg.processing_started.connect(self._on_processing_started)
+        dlg.exec()
+
+    def _on_processing_started(self, dirs, config, output_dir) -> None:
+        if self._pipeline is None:
+            return
+        from dataset.gui import ProcessingDialog
+        # Find the dialog to connect signals
+        dlg = self.sender()
+        if isinstance(dlg, ProcessingDialog):
+            self._pipeline.progress.connect(dlg.update_progress)
+            self._pipeline.finished.connect(dlg.on_finished)
+            self._pipeline.error.connect(dlg.on_error)
+        self._pipeline.run(dirs, config, output_dir)
 
     # ---- internals ----
 
@@ -142,7 +219,6 @@ class MainWindow(QMainWindow):
         self._auto_adjust_emg_y()
 
     def _auto_adjust_emg_y(self) -> None:
-        """Set EMG Y-axis range based on the highest active processing stage."""
         cp = self.control_panel
         if cp._normalize_btn.isChecked():
             y = 1.0

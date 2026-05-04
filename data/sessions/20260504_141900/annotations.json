@@ -1,0 +1,25 @@
+{
+  "session_id": "20260504_141900",
+  "created": "2026-05-04T06:19:00",
+  "emg_rate": 500,
+  "imu_rate": 50,
+  "gestures_used": [
+    "fist"
+  ],
+  "segments": [
+    {
+      "start_sample": 620,
+      "end_sample": 2250,
+      "gesture_id": -1,
+      "gesture_name": "rest",
+      "phase": "rest"
+    },
+    {
+      "start_sample": 2880,
+      "end_sample": 2940,
+      "gesture_id": 7,
+      "gesture_name": "fist",
+      "phase": "active"
+    }
+  ]
+}

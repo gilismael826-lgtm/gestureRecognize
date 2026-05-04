@@ -37,6 +37,29 @@ src/
     filter.py         # EMGFilter: Butterworth bandpass 20-200Hz + notch 50Hz (SOS), segmented filtering
     standardization.py # SlidingStandardizer: per-channel sliding Z-score (α=0.001)
     normalization.py   # MinMaxNormalizer: per-channel min-max scaling to [0,1] (α=0.01)
+  feature/
+    __init__.py
+    time_domain.py    # TimeDomainExtractor: MAV, RMS, WL, ZC, SSC, VAR, IEMG
+    freq_domain.py    # FreqDomainExtractor: MNF, MDF, PKF, SPR
+    time_freq.py      # TimeFreqExtractor: DWT energy ratio + entropy
+  recording/
+    __init__.py
+    gesture_manager.py # GestureManager: CRUD + config/gestures.json
+    session_protocol.py # SessionProtocol + TrialStep dataclasses
+    session_controller.py # SessionController: state machine for guided recording
+    recorder.py        # GestureRecorder: data buffer → emg.json + imu.json + session.json
+  dataset/
+    __init__.py
+    config.py           # PipelineConfig dataclass
+    loader.py           # SessionLoader: read emg.json/imu.json/session.json
+    trial.py            # TrialExtractor: extract active trials from segments
+    preprocessor.py     # TrialPreprocessor: filter + normalize per trial
+    window.py           # WindowGenerator: RMS activation trimming + sliding window
+    splitter.py         # DatasetSplitter: stratified train/val/test split
+    feature_extractor.py # FeatureExtractor: batch feature extraction (wraps feature module)
+    exporter.py         # DatasetExporter: multi-format export (npy/csv/npz/hdf5)
+    pipeline.py         # DataPipeline: orchestrates full flow (QObject)
+    gui.py              # ProcessingDialog: GUI configuration dialog
   visualization/
     __init__.py
     main_window.py    # MainWindow: QMainWindow with EMG left / IMU right splitter, status bar
@@ -44,10 +67,13 @@ src/
     imu_plot.py       # IMUPlotWidget: 9-channel rolling buffer (Acc×3, Gyro×3, Angle×3)
     control_panel.py  # ControlPanel: serial port scan/connect, range sliders, pause/autoscale, Filter/Normalize/Monitor
     data_monitor.py   # DataMonitorPanel: standalone window with EMG+IMU per-channel Mean/RMS/Peak tables
+    recording_panel.py # RecordingDialog: QDialog for protocol config (popup from Record button)
+    session_dialog.py  # SessionDialog: full-screen guided recording with progress
+    gesture_dialog.py  # GestureDialog: add/edit/delete gesture definitions
 config/
   acquisition.yaml    # Hardware parameters (sample rates, buffer sizes, protocol)
 tests/
-  3 test scripts      # test_parser.py (7 cases) + test_pipeline.py (8 cases) + test_preprocessing.py (8 cases)
+  6 test scripts      # test_parser.py + test_pipeline.py + test_preprocessing.py + test_feature.py + test_recording.py + test_dataset.py
 docs/
   dev_logs/           # Phase-by-phase development journals
   modules/            # Per-module API docs
@@ -61,6 +87,19 @@ Armband → Bluetooth SPP → Windows virtual COM port → SerialManager._read_l
   → EMGApplication._on_raw_data → deque.append (GIL-safe, cross-thread)
   → QTimer 50 Hz → EMGApplication._flush → deque.popleft → [filter?] → [zscore?] → [normalize?] → np.roll buffers
   → emg_updated / imu_updated signals → MainWindow → EMGPlotWidget / IMUPlotWidget / DataMonitorPanel
+```
+
+### Dataset processing flow
+
+```
+data/raw/ (emg.json + imu.json + session.json)
+  → SessionLoader.load() → emg(N,8), imu(M,9), segments
+  → TrialExtractor.extract() → active trials
+  → TrialPreprocessor.process() → filtered + normalized [-1,1]
+  → WindowGenerator.generate() → RMS trim + sliding windows
+  → DatasetSplitter.split() → train/val/test
+  → FeatureExtractor.extract_batch() → feature vectors (EMG only)
+  → DatasetExporter → data/processed/{emg,imu}_{window}ms_{step}ms/
 ```
 
 ### HEX packet structure (98 bytes total)
@@ -91,4 +130,4 @@ Full rules are in `.trae/rules/project_rules.md` — always read it before start
 
 - **Task confirmation (第十二条)**: Before any filesystem or code change, present the plan (what, why, steps, expected result, affected files) and wait for explicit user confirmation ("确认", "开始", "执行"). Exceptions: read-only queries, sub-steps of an already-confirmed plan.
 - **Documentation sync (第十一条)**: When code changes, update corresponding docs in `docs/modules/` and `docs/dev_logs/` in the same commit.
-- **Phased development (第八条)**: 6 phases — Phase 1 (acquisition + visualization) ✅, Phase 2 (signal preprocessing) ✅, Phase 3 (feature engineering), Phase 4 (recording + labeling), Phase 5 (model training), Phase 6 (real-time inference + GUI integration).
+- **Phased development (第八条)**: 6 phases — Phase 1 (acquisition + visualization) ✅, Phase 2 (signal preprocessing) ✅, Phase 3 (feature engineering) ✅, Phase 4 (recording + labeling) ✅, Phase 5 (data processing + dataset generation) ✅, Phase 6 (model training + real-time inference + GUI integration).

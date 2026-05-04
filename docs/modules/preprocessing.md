@@ -4,7 +4,7 @@
 
 ✅ **已实现** - 2026-05-03（Phase 2）
 
-实时信号预处理流水线：带通滤波 → 陷波滤波 → Z-score 标准化 → min-max 归一化。
+实时信号预处理：带通滤波 → 陷波滤波后，Z-score 标准化和 min-max 归一化互斥选择其一。
 
 ## 模块概述
 
@@ -14,12 +14,16 @@
 
 ```
 原始 EMG (每包 10 帧) → [Filter]  bandpass 20-200Hz → notch 50Hz
-                       → [Z-score] sliding Z-score per channel  ((x-μ)/σ)
-                       → [Normalize] min-max scaling to [-1,1]
-                       → GUI / 后续处理
+                           ↓
+                    ┌──────┴──────┐（互斥）
+                    ↓              ↓
+              [Z-score]      [Normalize]
+              (x-μ)/σ        min-max → [-1,1]
+                    ↓              ↓
+                    GUI / 后续处理
 ```
 
-Filter、Z-score、Normalize 可独立开关，通过 GUI 的 `[Filter]` `[Z-score]` `[Normalize]` 按钮控制。
+Filter 必须前置开启，Z-score 和 Normalize 互斥——开启一个自动关闭另一个。
 
 ## 类与接口
 
@@ -89,6 +93,8 @@ class MinMaxNormalizer:
 
 ### Z-score vs Min-max
 
+两者互斥，都基于滤波后数据，不可同时启用。
+
 | | Z-score (标准化) | Min-max (归一化) |
 |---|---|---|
 | 输出范围 | ~[-3, +3]，均值≈0 | [-1, 1]，中心≈0 |
@@ -112,10 +118,10 @@ for packet in incoming_packets:
 
     if filter_enabled:
         emg = filt.process(emg)
-    if zscore_enabled:
-        emg = stdizer.process(emg)
     if normalize_enabled:
         emg = norm.process(emg)
+    elif zscore_enabled:
+        emg = stdizer.process(emg)
 
     buffer[-10:] = emg
 ```
@@ -125,7 +131,7 @@ for packet in incoming_packets:
 `app.py` 的 `_flush()` 中按数据包逐包调用预处理：
 
 ```
-popleft() → np.array(pkt.emg) → [filter] → [zscore] → [normalize] → buffer write
+popleft() → np.array(pkt.emg) → [filter] → [normalize] 或 [zscore]（互斥）→ buffer write
 ```
 
 `app.py` 提供开关接口：

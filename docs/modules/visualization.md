@@ -9,29 +9,34 @@
 ## GUI 布局
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│ Serial: [Scan] Port:[COM1▾] Baud:[115200▾] [Connect][Disconnect] ⬤  │
-│ Waveform: [Pause] [Auto Scale] [Filter] [Z-score] [Normalize] [Monitor]      │
-│ EMG X: ━━━●━━━ 2.0s  EMG Y: ━━━●━━━ 256          IMU X: ━━━●━━━ 2.0s  IMU Y: ━━━●━━━ 256 │
-├────────────────────────┬─────────────────────────────────────┤
-│    EMG (8 channels)    │       IMU (9 channels)              │
-│  CH1 ──────────────   │  AccX  ──────────────              │
-│  CH2 ──────────────   │  AccY  ──────────────              │
-│  ...                  │  ...                                │
-│  CH8 ──────────────   │  Yaw   ──────────────              │
-└────────────────────────┴─────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│ Row 1: [Scan] [COM▼] [115200▼] [Connect] [Disc.] ●Connected Batt:85% │ Pause Auto │ Filter Z-score Norm. │ Monitor │ Record Gestures │ [▼]
+│ Row 2 (可折叠): EMG X: ━━●━━ 2.0  EMG Y: ━━●━━ 256  IMU X: ━━●━━ 2.0  IMU Y: ━━●━━ 256 │
+├───────────────────────────┬──────────────────────────────────────────┤
+│    EMG (8 channels)       │       IMU (9 channels)                   │
+│  CH1 ────────────────    │  AccX  ────────────────                 │
+│  CH2 ────────────────    │  AccY  ────────────────                 │
+│  ...                     │  ...                                     │
+│  CH8 ────────────────    │  Yaw   ────────────────                 │
+└───────────────────────────┴──────────────────────────────────────────┘
 ```
+
+- Row 1：单行紧凑工具栏，无 GroupBox 框体。`│` 分隔符划分功能区（串口 / 显示 / 处理 / 录制）
+- Row 2：点击 `▼`/`▶` 按钮折叠/展开范围滑块面板。Filter | Z-score | Norm. 三按钮平级排列
+- Record 按钮仅在串口连接后可用
 
 ## 信号流
 
 ```
 ControlPanel → MainWindow → EMGPlotWidget / IMUPlotWidget / DataMonitorPanel
     ↓              ↑
-    └──→ EMGApplication.connect/disconnect / set_filter_enabled / set_normalize_enabled
+    ├──→ EMGApplication.connect / disconnect
+    ├──→ EMGApplication.set_filter_enabled / set_zscore_enabled / set_normalize_enabled
+    └──→ Record 按钮（需连接后可用）
                             ↓
-                   emg_updated / imu_updated / battery_updated
+                   emg_updated / imu_updated / battery_updated / emg_packet / imu_packet
                             ↓
-                       MainWindow
+                       MainWindow / SessionController
 ```
 
 ## 模块接口
@@ -54,10 +59,11 @@ QMainWindow，中央控件 = ControlPanel + 左右分屏 Splitter。
 - `ControlPanel.imu_x/y_changed` → `IMUPlotWidget.set_x/y_range`
 - `ControlPanel.filter_toggled / zscore_toggled / normalize_toggled` → `EMGApplication.set_*_enabled()` + `_auto_adjust_emg_y()`
 
-**Y轴自动调整**：`_auto_adjust_emg_y()` 根据当前激活的最高处理阶段设置 EMG Y 轴范围：
+**Y轴自动调整**：`_auto_adjust_emg_y()` 根据当前激活的处理阶段设置 EMG Y 轴范围：
 - Normalize ON → Y = ±1.0
-- Z-score ON（Normalize OFF）→ Y = ±5.0
+- Z-score ON → Y = ±5.0
 - 其他 → Y = ±256.0
+- Normalize 和 Z-score 互斥，不可同时启用
 
 同步更新 `_last_emg_y` 和控件滑块的显示值。
 
@@ -106,17 +112,15 @@ QMainWindow，中央控件 = ControlPanel + 左右分屏 Splitter。
 
 **被调用的方法**：
 - `set_ports(ports: List[str])`: 填充串口列表
-- `set_connection_status(connected: bool)`: 更新按钮启用/禁用状态
+- `set_connection_status(connected: bool)`: 更新按钮启用/禁用状态（Connect/Disc./Port/Baud/Record 联动）
 - `set_battery(level: int)`: 更新电量标签
 - `set_emg_y_value(value: float)`: 程序化设置 EMG Y 滑块值，不触发信号（通过 blockSignals）
 
-**链式依赖逻辑**：Filter → Z-score → Normalize 形成层级依赖：
+**互斥逻辑**：Filter 前置，Z-score 和 Normalize 互斥，平级排列：
 - 关闭 Filter → 自动关闭 Z-score、Normalize
-- 开启 Z-score → 自动开启 Filter
-- 关闭 Z-score → 自动关闭 Normalize
-- 开启 Normalize → 自动开启 Filter、Z-score
-
-通过 `setChecked()` 触发链式反应，每个 handler 内部先处理依赖再 emit 信号。
+- 开启 Z-score → 自动开启 Filter、关闭 Normalize
+- 开启 Normalize → 自动开启 Filter、关闭 Z-score
+- Filter | Z-score | Norm. 三按钮平级，不再显示 "→" 级联箭头
 
 范围控件使用 QSlider + QSpinBox 联动，避免信号循环（blockSignals）。
 

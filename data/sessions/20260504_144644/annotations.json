@@ -1,0 +1,53 @@
+{
+  "session_id": "20260504_144644",
+  "created": "2026-05-04T06:46:44",
+  "emg_rate": 500,
+  "imu_rate": 50,
+  "gestures_used": [
+    "fist"
+  ],
+  "segments": [
+    {
+      "start_sample": 600,
+      "end_sample": 2270,
+      "gesture_id": -1,
+      "gesture_name": "rest",
+      "phase": "rest"
+    },
+    {
+      "start_sample": 2850,
+      "end_sample": 3950,
+      "gesture_id": 729094268,
+      "gesture_name": "fist",
+      "phase": "active"
+    },
+    {
+      "start_sample": 3950,
+      "end_sample": 5620,
+      "gesture_id": 729094268,
+      "gesture_name": "fist",
+      "phase": "rest"
+    },
+    {
+      "start_sample": 6210,
+      "end_sample": 7320,
+      "gesture_id": 729094268,
+      "gesture_name": "fist",
+      "phase": "active"
+    },
+    {
+      "start_sample": 7320,
+      "end_sample": 8970,
+      "gesture_id": 729094268,
+      "gesture_name": "fist",
+      "phase": "rest"
+    },
+    {
+      "start_sample": 9570,
+      "end_sample": 9620,
+      "gesture_id": 729094268,
+      "gesture_name": "fist",
+      "phase": "active"
+    }
+  ]
+}

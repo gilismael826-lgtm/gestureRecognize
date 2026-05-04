@@ -25,6 +25,9 @@ class EMGApplication(QObject):
     imu_updated = pyqtSignal(np.ndarray)   # (window, 9) float32
     connection_changed = pyqtSignal(bool)
     battery_updated = pyqtSignal(int)
+    # Per-packet raw data for recording (emitted at ~50 Hz, 1 packet at a time)
+    emg_packet = pyqtSignal(np.ndarray)    # (10, 8) float32 — raw EMG
+    imu_packet = pyqtSignal(np.ndarray)    # (9,) float32 — raw IMU
 
     def __init__(self,
                  emg_window: int = 1000,
@@ -146,13 +149,18 @@ class EMGApplication(QObject):
             pkt = self._pending.popleft()
 
             # EMG preprocessing (per-packet, preserves state)
-            new_emg = np.array(pkt.emg, dtype=np.float32)
+            raw_emg = np.array(pkt.emg, dtype=np.float32)
+            raw_imu = np.array(pkt.imu_array, dtype=np.float32)
+            self.emg_packet.emit(raw_emg)
+            self.imu_packet.emit(raw_imu)
+
+            new_emg = raw_emg.copy()
             if self._filter_enabled:
                 new_emg = self._filter.process(new_emg)
-            if self._zscore_enabled:
-                new_emg = self._standardizer.process(new_emg)
             if self._normalize_enabled:
                 new_emg = self._normalizer.process(new_emg)
+            elif self._zscore_enabled:
+                new_emg = self._standardizer.process(new_emg)
 
             # EMG: roll and write 10 frames
             emg[:] = np.roll(emg, -frames_per_pkt, axis=0)
